@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Dot Reaction">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="DOT REACTION: tap one circle and set off a chain reaction that clears the board.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>DOT REACTION</title>
+<style>
+  :root { --red:#FF3D6E; --yellow:#FFD000; --green:#22CC77; --ink:#141414; --mute:#8a8a8a; --line:#ececec; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; height:100dvh; overscroll-behavior:none; touch-action:manipulation; -webkit-touch-callout:none; -webkit-text-size-adjust:100%; background:#fff; color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; }
+  #app { height:100%; max-width:520px; margin:0 auto; display:flex; flex-direction:column; padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+  @media (max-height:600px) { .stat { padding:4px 4px 3px } .stat .v { font-size:18px } footer button { padding:10px 2px } }
+  header { flex:0 0 auto; text-align:center; position:relative; }
+  .ed-val { font-size:40px; font-weight:900; margin:6px 0 0; }
+  .ed-val small { font-size:14px; color:var(--mute); font-weight:700; letter-spacing:1px; }
+  .ed-mult { color:var(--mute); font-size:13px; font-weight:700; margin-bottom:12px; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:3px; background:#ececec; outline:none; margin:8px 0 4px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:var(--ink); cursor:pointer; border:none; }
+  input[type=range]::-moz-range-thumb { width:26px; height:26px; border-radius:50%; background:var(--ink); cursor:pointer; border:none; }
+  .ed-scale { display:flex; justify-content:space-between; font-size:11px; color:var(--mute); font-weight:700; margin-bottom:14px; }
+  .ed-steps { display:grid; grid-template-columns:44px 1fr 44px; gap:8px; align-items:center; margin-bottom:12px; }
+  .ed-steps button { padding:10px 0; font-size:18px; }
+  .presets { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:14px; }
+  .presets button { padding:10px 0; font-size:12px; }
+  .presets button.on { background:var(--ink); color:#fff; }
+  #edPreview { width:100%; height:56px; border:1.5px solid var(--line); border-radius:12px; margin-bottom:16px; display:block; cursor:default; }
+  h1 { display:none; margin:2px 0 12px; font-size:26px; font-weight:900; letter-spacing:4px; }
+  h1 .d1{color:var(--red)} h1 .d2{color:var(--yellow)} h1 .d3{color:var(--green)}
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .stat { border:1.5px solid var(--line); border-radius:12px; padding:7px 4px 6px; }
+  .stat .k { font-size:10px; letter-spacing:1.5px; color:var(--mute); font-weight:700; }
+  .stat .v { font-size:22px; font-weight:800; margin-top:1px; transition:transform .15s; }
+  .stat .v.bump { transform:scale(1.25); }
+  #boardWrap { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; padding:12px 0; position:relative; }
+  canvas { display:block; border:1.5px solid var(--line); border-radius:14px; touch-action:none; cursor:pointer; }
+  footer { flex:0 0 auto; display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  footer button { font-size:13px; padding:14px 2px; letter-spacing:.5px; }
+  button { touch-action:manipulation; font:inherit; font-weight:800; font-size:14px; letter-spacing:1px; border:none; border-radius:12px; padding:14px 6px; cursor:pointer; background:#f3f3f3; color:var(--ink); transition:transform .08s, background .15s; }
+  button:active { transform:scale(.96); }
+  button.primary { background:var(--ink); color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  #toast { position:absolute; left:50%; top:22px; transform:translate(-50%,-10px); background:var(--ink); color:#fff; font-size:13px; font-weight:700; padding:8px 14px; border-radius:20px; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; white-space:nowrap; }
+  #toast.show { opacity:1; transform:translate(-50%,0); }
+  .overlay { position:fixed; inset:0; background:rgba(255,255,255,.88); display:none; align-items:center; justify-content:center; z-index:10; }
+  .overlay.show { display:flex; }
+  .card { background:#fff; border:1.5px solid var(--line); border-radius:20px; padding:28px 26px 22px; width:min(340px,88vw); text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.06); animation:pop .35s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes pop { from { transform:scale(.7); opacity:0 } to { transform:scale(1); opacity:1 } }
+  .card h2 { margin:0 0 6px; font-size:24px; font-weight:900; letter-spacing:2px; }
+  .card p { margin:0 0 18px; color:var(--mute); font-size:14px; }
+  .stars { display:flex; justify-content:center; gap:10px; margin:10px 0 20px; }
+  .star { width:46px; height:46px; opacity:.15; transform:scale(.6); transition:transform .3s cubic-bezier(.2,1.6,.4,1), opacity .2s; }
+  .star.on { opacity:1; transform:scale(1); }
+  .card .row { display:grid; gap:10px; }
+  .levels { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:14px 0 18px; }
+  .lvl { padding:10px 0 6px; border-radius:12px; background:#f3f3f3; font-size:17px; }
+  .lvl small { display:block; font-size:10px; letter-spacing:1px; color:#e0a800; height:13px; margin-top:2px; }
+  .lvl.cur { background:var(--ink); color:#fff; }
+  .lvl.locked { color:#bbb; }
+  @media (orientation:landscape) and (max-height:520px) {
+    #app { max-width:none; display:grid; grid-template-columns:minmax(110px,150px) 1fr minmax(110px,150px); gap:12px; align-items:center; }
+    header { grid-column:1; } header .stats { grid-template-columns:1fr; gap:6px; }
+    #boardWrap { grid-column:2; height:100%; padding:4px 0; }
+    footer { grid-column:3; grid-template-columns:1fr; gap:6px; }
+    footer button { padding:9px 2px; }
+    html body.endless footer { grid-template-columns:1fr; }
+  }
+  .endless-btn { width:100%; background:var(--ink); color:#fff; font-size:18px; letter-spacing:3px; padding:16px 6px 12px; margin-top:12px; }
+  .endless-btn small { display:block; font-size:11px; letter-spacing:1.5px; opacity:.65; margin-top:4px; }
+  .menu-sub { font-size:11px; letter-spacing:2px; color:var(--mute); font-weight:800; margin:18px 0 -6px; }
+  .big-score { font-size:54px; font-weight:900; margin:8px 0 2px; }
+  body.endless #bRestart, body.endless #bHint { display:none; }
+  body.endless footer { grid-template-columns:repeat(2,1fr); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>D<span class="d1">●</span>T REACTI<span class="d3">●</span>N</h1>
+    <div class="stats">
+      <div class="stat"><div class="k" id="kLevel">LEVEL</div><div class="v" id="sLevel">1</div></div>
+      <div class="stat"><div class="k">MOVES</div><div class="v" id="sMoves">0</div></div>
+      <div class="stat"><div class="k">CIRCLES</div><div class="v" id="sCircles">0</div></div>
+    </div>
+  </header>
+  <div id="boardWrap"><canvas id="board"></canvas><div id="toast"></div></div>
+  <footer>
+    <button id="bRestart">RESTART</button>
+    <button id="bHint">HINT</button>
+    <button id="bLevels">MENU</button>
+    <button id="bSpeed" title="Dot speed editor">SPEED</button>
+  </footer>
+</div>
+
+<div class="overlay" id="ovWin"><div class="card">
+  <h2>LEVEL COMPLETED</h2><p id="winMsg"></p>
+  <div class="stars" id="winStars"></div>
+  <div class="row"><button class="primary" id="bNext">NEXT LEVEL</button><button id="bWinReplay">REPLAY</button></div>
+</div></div>
+<div class="overlay" id="ovFail"><div class="card">
+  <h2>LEVEL FAILED</h2><p id="failMsg">No moves left.</p>
+  <div class="row"><button class="primary" id="bFailRestart">RESTART</button><button id="bFailLevels">MENU</button></div>
+</div></div>
+<div class="overlay" id="ovSpeed"><div class="card">
+  <h2>DOT SPEED</h2>
+  <div class="ed-val"><span id="edVal">6</span> <small>CELLS / SEC</small></div>
+  <div class="ed-mult" id="edMult">1.00× normal</div>
+  <canvas id="edPreview"></canvas>
+  <div class="ed-steps"><button id="edMinus">−</button><input type="range" id="edRange" min="1" max="30" step="0.5" value="6"><button id="edPlus">+</button></div>
+  <div class="ed-scale"><span>1</span><span>SLOW ··· FAST</span><span>30</span></div>
+  <div class="presets" id="edPresets"></div>
+  <div class="row"><button class="primary" id="edDone">DONE</button><button id="edReset">RESET TO DEFAULT</button></div>
+</div></div>
+<div class="overlay" id="ovOver"><div class="card">
+  <h2>GAME OVER</h2>
+  <div class="big-score" id="overScore">0</div>
+  <p id="overMsg"></p>
+  <div class="row"><button class="primary" id="bOverAgain">PLAY AGAIN</button><button id="bOverMenu">MENU</button></div>
+</div></div>
+<div class="overlay" id="ovLevels"><div class="card">
+  <h2>MENU</h2>
+  <button class="endless-btn" id="bEndless">ENDLESS<small id="bestLbl">BEST 0</small></button>
+  <div class="menu-sub">LEVELS</div>
+  <div class="levels" id="levelGrid"></div>
+  <div class="row"><button id="bCloseLevels">CLOSE</button></div>
+</div></div>
+
+<script>
+/*ENGINE_START*/
+const Engine = (function () {
+  'use strict';
+  // All simulation values are integers -> fully deterministic.
+  const CELL = 100, RADIUS = 36, SPEED = 5, TICK_RATE = 120, MAX_TICKS = 50000;
+  const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]]; // up, down, left, right
+
+  function createBoard(level, hps) {
+    const b = {
+      cols: level.cols, rows: level.rows, w: level.cols * CELL, h: level.rows * CELL,
+      circles: [], projectiles: [], pool: [], tick: 0, listener: null, nextPid: 0,
+      byRow: [], byCol: []
+    };
+    for (let r = 0; r < b.rows; r++) b.byRow.push([]);
+    for (let c = 0; c < b.cols; c++) b.byCol.push([]);
+    level.circles.forEach((d, i) => {
+      const hp = hps ? hps[i] : d[2];
+      const c = { id: i, col: d[0], row: d[1], x: d[0] * CELL + CELL / 2, y: d[1] * CELL + CELL / 2, hp: hp, alive: hp > 0 };
+      b.circles.push(c); b.byRow[c.row].push(c); b.byCol[c.col].push(c);
+    });
+    return b;
+  }
+
+  function spawn(b, c) {
+    for (let k = 0; k < 4; k++) {
+      const p = b.pool.pop() || {};
+      p.x = c.x; p.y = c.y; p.dx = DIRS[k][0]; p.dy = DIRS[k][1];
+      p.origin = c.id; p.id = b.nextPid++; p.dead = false;
+      p.lane = p.dx !== 0 ? b.byRow[c.row] : b.byCol[c.col];
+      b.projectiles.push(p);
+    }
+  }
+
+  function activate(b, c, type, x, y) {
+    c.hp--;
+    if (c.hp <= 0) { c.hp = 0; c.alive = false; }
+    if (b.listener) b.listener({ type: type, circle: c, x: x, y: y, hp: c.hp, tick: b.tick });
+    spawn(b, c);
+  }
+
+  function isBusy(b) { return b.projectiles.length > 0; }
+
+  function tap(b, id) {
+    if (isBusy(b)) return false;
+    const c = b.circles[id];
+    if (!c || !c.alive) return false;
+    activate(b, c, 'tap', c.x, c.y);
+    return true;
+  }
+
+  function moveOrExit(b, p) {
+    p.x += p.dx * SPEED; p.y += p.dy * SPEED;
+    if (p.x < 0 || p.x > b.w || p.y < 0 || p.y > b.h) {
+      p.dead = true;
+      if (b.listener) b.listener({ type: 'exit', p: p, tick: b.tick });
+    }
+  }
+
+  const _hits = [];
+  function step(b) {
+    b.tick++;
+    const ps = b.projectiles, n = ps.length;
+    _hits.length = 0;
+    // Swept detection: for each projectile find the first live circle whose
+    // edge lies within this tick's travel segment along the projectile's lane.
+    for (let i = 0; i < n; i++) {
+      const p = ps[i];
+      let best = null, bestD = Infinity;
+      const lane = p.lane;
+      for (let j = 0; j < lane.length; j++) {
+        const c = lane[j];
+        if (!c.alive || c.id === p.origin) continue;
+        const d = p.dx !== 0 ? (c.x - p.x) * p.dx : (c.y - p.y) * p.dy;
+        if (d > 0 && d - RADIUS <= SPEED && d < bestD) { bestD = d; best = c; }
+      }
+      if (best) _hits.push({ p: p, c: best, t: bestD - RADIUS, i: i });
+      else moveOrExit(b, p);
+    }
+    // Deterministic order: earliest contact first, then projectile order.
+    _hits.sort((a, z) => (a.t - z.t) || (a.i - z.i));
+    for (let k = 0; k < _hits.length; k++) {
+      const h = _hits[k];
+      if (h.c.alive) {
+        h.p.dead = true;
+        activate(b, h.c, 'hit', h.c.x - h.p.dx * RADIUS, h.c.y - h.p.dy * RADIUS);
+      } else {
+        moveOrExit(b, h.p);
+      }
+    }
+    // Compact & recycle (object pool).
+    let w = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (p.dead) { p.lane = null; b.pool.push(p); } else ps[w++] = p;
+    }
+    ps.length = w;
+  }
+
+  function runToRest(b) {
+    let guard = 0;
+    while (b.projectiles.length && guard++ < MAX_TICKS) step(b);
+  }
+
+  function aliveCount(b) { let n = 0; for (const c of b.circles) if (c.alive) n++; return n; }
+  function hpsOf(b) { return b.circles.map(c => c.hp); }
+
+  // ---- Solver (uses exactly the same simulation) ----
+  function applyTap(level, hps, id) {
+    const b = createBoard(level, hps);
+    if (!tap(b, id)) return null;
+    runToRest(b);
+    return hpsOf(b);
+  }
+  function solve(level, hps, moves) {
+    const memo = new Map();
+    function rec(h, m) {
+      if (h.every(v => v === 0)) return [];
+      if (m === 0) return null;
+      const key = h.join('') + '|' + m;
+      if (memo.has(key)) return memo.get(key);
+      let res = null;
+      for (let i = 0; i < h.length && !res; i++) {
+        if (h[i] === 0) continue;
+        const nh = applyTap(level, h, i);
+        const sub = rec(nh, m - 1);
+        if (sub) res = [i].concat(sub);
+      }
+      memo.set(key, res);
+      return res;
+    }
+    // Iterative deepening -> shortest solution.
+    for (let m = 1; m <= moves; m++) { const r = rec(hps.slice(), m); if (r) return r; }
+    return null;
+  }
+
+  return { CELL, RADIUS, SPEED, TICK_RATE, createBoard, tap, step, runToRest, isBusy, aliveCount, hpsOf, applyTap, solve };
+})();
+// ---- Level generator: compact one-tap puzzles (used for the campaign and Endless) ----
+const LevelGen = (function () {
+  'use strict';
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const DIRS = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+
+  // Every circle has an aligned neighbour 2-3 cells away, and no two circles touch.
+  function isCompact(cs) {
+    for (let i = 0; i < cs.length; i++) {
+      let near = false;
+      for (let j = 0; j < cs.length; j++) {
+        if (i === j) continue;
+        const dx = Math.abs(cs[i][0] - cs[j][0]), dy = Math.abs(cs[i][1] - cs[j][1]);
+        if (Math.max(dx, dy) < 2) return false;
+        if ((dx === 0 && (dy === 2 || dy === 3)) || (dy === 0 && (dx === 2 || dx === 3))) near = true;
+      }
+      if (!near) return false;
+    }
+    return true;
+  }
+  function freeCell(cs, c, r, cols, rows, skip) {
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
+    for (let j = 0; j < cs.length; j++) if (j !== skip && Math.max(Math.abs(cs[j][0] - c), Math.abs(cs[j][1] - r)) < 2) return false;
+    return true;
+  }
+  function placeNear(R, cs, cols, rows, skip) {
+    for (let t = 0; t < 60; t++) {
+      const bi = Math.floor(R() * cs.length); if (bi === skip) continue;
+      const b = cs[bi], d = DIRS[Math.floor(R() * 4)], k = 2 + Math.floor(R() * 2);
+      const c = b[0] + d[0] * k, r = b[1] + d[1] * k;
+      if (freeCell(cs, c, r, cols, rows, skip)) return [c, r];
+    }
+    return null;
+  }
+  function randHp(R, pRed, pYel) { const w = R(); return w < pRed ? 3 : w < pRed + pYel ? 2 : 1; }
+  function winners(cols, rows, cs) {
+    const level = { cols, rows, circles: cs }, hp = cs.map(c => c[2]), out = [];
+    let best = cs.length;
+    for (let i = 0; i < cs.length; i++) {
+      const b = Engine.createBoard(level, hp); Engine.tap(b, i); Engine.runToRest(b);
+      const left = Engine.aliveCount(b);
+      if (left === 0) out.push(i);
+      if (left < best) best = left;
+    }
+    return { wins: out, best };
+  }
+  // Shortcut rules a player could learn. A board is "fair" when none of them
+  // singles out the winning circle, so the player has to read the chain.
+  function uniqueBest(cs, score) {
+    let m = -Infinity, idx = -1, count = 0;
+    for (let i = 0; i < cs.length; i++) { const v = score(cs[i]); if (v > m) { m = v; idx = i; count = 1; } else if (v === m) count++; }
+    return count === 1 ? idx : -1;
+  }
+  const RULES = {
+    highestColour: cs => uniqueBest(cs, c => c[2]),
+    lowestColour: cs => uniqueBest(cs, c => -c[2]),
+    mostConnected: cs => uniqueBest(cs, c => cs.filter(o => o !== c && (o[0] === c[0] || o[1] === c[1])).length),
+    middle: cs => {
+      const mx = cs.reduce((a, c) => a + c[0], 0) / cs.length, my = cs.reduce((a, c) => a + c[1], 0) / cs.length;
+      return uniqueBest(cs, c => -Math.round(Math.hypot(c[0] - mx, c[1] - my) * 1000));
+    }
+  };
+  function shortcutFor(cs, w) { for (const k in RULES) if (RULES[k](cs) === w) return k; return null; }
+  function isFair(cs, w) { return shortcutFor(cs, w) === null; }
+
+  function center(cs, cols, rows) {
+    let minC = 99, maxC = -1, minR = 99, maxR = -1;
+    for (const c of cs) { minC = Math.min(minC, c[0]); maxC = Math.max(maxC, c[0]); minR = Math.min(minR, c[1]); maxR = Math.max(maxR, c[1]); }
+    const oc = Math.floor((cols - 1 - maxC - minC) / 2), or = Math.floor((rows - 1 - maxR - minR) / 2);
+    return cs.map(c => [c[0] + oc, c[1] + or, c[2]]);
+  }
+
+  // Returns { circles, solution:[id] }: exactly ONE circle clears the board in one tap,
+  // and no shortcut rule (highest/lowest colour, most connected, middle) points at it.
+  function generate(seed, n, opt) {
+    opt = opt || {};
+    const cols = opt.cols || 7, rows = opt.rows || 9;
+    const pRed = opt.pRed == null ? 0.3 : opt.pRed, pYel = opt.pYel == null ? 0.35 : opt.pYel;
+    const R = rng(seed);
+    // Preferred winner colour alternates (2 yellow, 3 red); fairness rules stop "highest colour" from working.
+    R(); R();                                   // decorrelate from nearby seeds
+    const target = opt.winnerHp || (2 + Math.floor(R() * 2));
+    // A yellow winner needs more yellows around it; shift the colour mix toward yellow.
+    const pR = target === 2 ? pRed * 0.6 : pRed, pY = target === 2 ? Math.min(0.6, pYel + 0.2) : pYel;
+    for (let attempt = 0; attempt < 160; attempt++) {
+      const strictColour = attempt < 100;
+      const pos = [[Math.floor(cols / 2), Math.floor(rows / 2)]];
+      while (pos.length < n) { const p = placeNear(R, pos, cols, rows, -1); if (!p) break; pos.push(p); }
+      if (pos.length < n || !isCompact(pos.map(p => [p[0], p[1], 1]))) continue;
+      const tried = new Set();
+      for (let k = 0; k < 120; k++) {
+        const hp = pos.map(() => randHp(R, pR, pY));
+        const key = hp.join('');
+        if (tried.has(key)) continue; tried.add(key);
+        if (opt.needMix && !(hp.includes(1) && hp.includes(2))) continue;
+        const cs = pos.map((p, i) => [p[0], p[1], hp[i]]);
+        const s = winners(cols, rows, cs);
+        if (s.wins.length !== 1) continue;
+        const w = s.wins[0];
+        if (strictColour && cs[w][2] !== target) continue;
+        if (!isFair(cs, w)) continue;
+        const out = center(cs, cols, rows);
+        const v = winners(cols, rows, out);          // re-verify after centring
+        if (v.wins.length !== 1 || v.wins[0] !== w || !isFair(out, w)) continue;
+        return { circles: out, solution: [w] };
+      }
+    }
+    return null;
+  }
+  return { generate, isCompact, winners, isFair, shortcutFor };
+})();
+if (typeof module !== 'undefined') module.exports = { Engine, LevelGen };
+
+/*ENGINE_END*/
+
+/*LEVELS_START*/
+const BOARD_COLS = 7, BOARD_ROWS = 9;
+const LEVELS = [
+  // Level 1: 4 circles, 1 moves, verified solution [3]
+  { limit: 1, optimal: 1, solution: [3],
+    circles: [[1,3,2],[1,5,3],[4,5,1],[4,2,2]] },
+  // Level 2: 4 circles, 1 moves, verified solution [1]
+  { limit: 1, optimal: 1, solution: [1],
+    circles: [[4,3,2],[2,3,3],[4,1,3],[4,6,1]] },
+  // Level 3: 4 circles, 1 moves, verified solution [0]
+  { limit: 1, optimal: 1, solution: [0],
+    circles: [[4,4,2],[1,4,1],[1,1,3],[1,7,2]] },
+  // Level 4: 5 circles, 1 moves, verified solution [2]
+  { limit: 1, optimal: 1, solution: [2],
+    circles: [[2,5,3],[5,5,2],[5,2,3],[2,3,1],[0,5,2]] },
+  // Level 5: 5 circles, 1 moves, verified solution [2]
+  { limit: 1, optimal: 1, solution: [2],
+    circles: [[4,4,1],[4,1,1],[4,6,3],[1,4,3],[1,1,2]] },
+  // Level 6: 5 circles, 1 moves, verified solution [2]
+  { limit: 1, optimal: 1, solution: [2],
+    circles: [[3,4,3],[6,4,1],[6,6,2],[3,1,2],[0,4,2]] },
+  // Level 7: 5 circles, 1 moves, verified solution [0]
+  { limit: 1, optimal: 1, solution: [0],
+    circles: [[3,2,3],[3,5,1],[1,2,1],[1,5,3],[5,5,2]] },
+  // Level 8: 6 circles, 1 moves, verified solution [5]
+  { limit: 1, optimal: 1, solution: [5],
+    circles: [[2,4,3],[5,4,1],[2,2,1],[0,4,1],[2,7,2],[5,1,2]] },
+  // Level 9: 6 circles, 1 moves, verified solution [5]
+  { limit: 1, optimal: 1, solution: [5],
+    circles: [[3,3,3],[0,3,1],[3,6,2],[3,1,1],[6,3,1],[0,1,3]] },
+  // Level 10: 6 circles, 1 moves, verified solution [5]
+  { limit: 1, optimal: 1, solution: [5],
+    circles: [[3,3,2],[3,6,3],[1,6,2],[1,3,2],[3,1,1],[5,1,2]] }
+];
+/*LEVELS_END*/
+
+(function () {
+  'use strict';
+  const COLORS = { 3: [255, 61, 110], 2: [255, 208, 0], 1: [34, 204, 119], 0: [34, 204, 119] };
+  const SAVE_KEY = 'dotReaction.v4';
+  const TICK = 1 / Engine.TICK_RATE;
+  const $ = id => document.getElementById(id);
+
+  // ---------- Persistence ----------
+  const DEFAULT_SPEED = Engine.SPEED * Engine.TICK_RATE / Engine.CELL; // 6 cells/sec
+  let save = { unlocked: 1, stars: [], speed: DEFAULT_SPEED };
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.unlocked) save = s;
+        else { const old = JSON.parse(localStorage.getItem('dotReaction.v3') || localStorage.getItem('dotReaction.v2')); if (old && old.speed) save.speed = old.speed; } } catch (e) {}
+  if (!(save.best >= 0)) save.best = 0;
+  if (!(save.speed >= 1 && save.speed <= 30)) save.speed = DEFAULT_SPEED;
+  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+  // ---------- Game state ----------
+  const G = { mode: 'levels', cur: null, score: 0, round: 0, runSeed: 1, runId: 0, li: 0, level: null, board: null, moves: 0, taps: [], hints: 0, phase: 'play', acc: 0, wasBusy: false, endTimer: 0, hintId: -1, hintT: 0 };
+  // Visual-only state (never read by the simulation)
+  let vis = [], impacts = [], rings = [];
+  let now = 0;
+
+  function setMode(m) { G.mode = m; document.body.classList.toggle('endless', m === 'endless'); }
+
+  function loadLevel(i) {
+    setMode('levels'); G.runId++;
+    G.li = i;
+    save.current = i; persist();            // remember the level being played
+    try { history.replaceState(null, '', '#level=' + (i + 1)); } catch (e) {}
+    setupBoard(LEVELS[i]);
+  }
+
+  // ---------- Endless ----------
+  function endlessSize(round) { return round < 5 ? 4 : round < 12 ? 5 : 6; }
+  function startEndless() {
+    setMode('endless'); G.runId++;
+    G.score = 0; G.round = 0;
+    G.runSeed = ((Date.now() & 0x7fffffff) ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+    try { history.replaceState(null, '', '#endless'); } catch (e) {}
+    nextEndless();
+  }
+  function nextEndless() {
+    const n = endlessSize(G.round);
+    const opt = { pRed: G.round < 3 ? 0.15 : G.round < 8 ? 0.28 : 0.38, pYel: 0.35 };
+    let g = null;
+    for (let k = 0; !g && k < 50; k++) g = LevelGen.generate((G.runSeed + G.round * 7919 + k * 104729) >>> 0, n, opt);
+    if (!g) g = LEVELS[G.round % LEVELS.length];     // safety net (never expected)
+    setupBoard({ limit: 1, optimal: 1, circles: g.circles, solution: g.solution });
+  }
+
+  function setupBoard(cur) {
+    G.cur = cur;
+    G.level = { cols: BOARD_COLS, rows: BOARD_ROWS, circles: cur.circles };
+    G.board = Engine.createBoard(G.level);
+    G.board.listener = onSimEvent;
+    G.moves = cur.limit; G.taps = []; G.hints = 0; G.phase = 'play'; G.acc = 0; G.wasBusy = false; G.hintId = -1;
+    vis = G.board.circles.map((c, k) => ({ from: COLORS[c.hp], to: COLORS[c.hp], t0: -1, pulse: -1, die: -1, born: now + k * 0.04 }));
+    impacts = []; rings = [];
+    hideOverlays(); updateHud(); resize();
+  }
+
+  function onSimEvent(e) {
+    if (e.type === 'exit') return;
+    const v = vis[e.circle.id];
+    v.from = currentColor(v); v.to = COLORS[e.hp]; v.t0 = now; v.pulse = now;
+    if (e.hp === 0) v.die = now;
+    if (e.type === 'hit') impacts.push({ x: e.x, y: e.y, t: now });
+    rings.push({ x: e.circle.x, y: e.circle.y, t: now });
+    updateHud();
+  }
+
+  // ---------- HUD ----------
+  function bump(el, val) { if (el.textContent !== String(val)) { el.textContent = val; el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 150); } }
+  function updateHud() {
+    $('kLevel').textContent = G.mode === 'endless' ? 'SCORE' : 'LEVEL';
+    bump($('sLevel'), G.mode === 'endless' ? G.score : G.li + 1);
+    bump($('sMoves'), G.moves);
+    bump($('sCircles'), Engine.aliveCount(G.board));
+  }
+  let toastTimer = 0;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800); }
+
+  // ---------- Input ----------
+  const canvas = $('board'), ctx = canvas.getContext('2d');
+  let scale = 1, dpr = 1;
+  canvas.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    if (G.phase !== 'play' || Engine.isBusy(G.board)) return;
+    const r = canvas.getBoundingClientRect();
+    const bx = (ev.clientX - r.left) / scale, by = (ev.clientY - r.top) / scale;
+    let hit = null, bd = Infinity;
+    for (const c of G.board.circles) {
+      if (!c.alive) continue;
+      const d = Math.hypot(c.x - bx, c.y - by);
+      if (d < Engine.CELL * 0.5 && d < bd) { bd = d; hit = c; }
+    }
+    if (!hit || G.moves <= 0) return; // empty space: no move consumed
+    if (Engine.tap(G.board, hit.id)) {
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+      G.moves--; G.taps.push(hit.id); G.hintId = -1; G.acc = 0; G.wasBusy = true;
+      updateHud();
+    }
+  });
+
+  // ---------- Hint ----------
+  function arraysEq(a, b) { return a.length === b.length && a.every((v, i) => v === b[i]); }
+  function showHint() {
+    if (G.phase !== 'play' || Engine.isBusy(G.board)) return;
+    if (G.moves <= 0) return;
+    const sol = G.cur.solution;
+    let next = -1;
+    if (G.taps.length < sol.length && arraysEq(G.taps, sol.slice(0, G.taps.length))) next = sol[G.taps.length];
+    else {
+      const s = Engine.solve(G.level, Engine.hpsOf(G.board), G.moves);
+      if (s && s.length) next = s[0];
+    }
+    if (next < 0) { toast('No solution from here — try Restart'); return; }
+    G.hints++; G.hintId = next; G.hintT = now;
+  }
+
+  // ---------- End states ----------
+  function starsFor() {
+    let s = 3;
+    if (G.hints > 0) s--;
+    if (G.taps.length > G.cur.optimal) s--;
+    return Math.max(1, s);
+  }
+  const STAR_SVG = '<svg class="star" viewBox="0 0 24 24"><path fill="#FFC400" d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/></svg>';
+  function win() {
+    if (G.mode === 'endless') {
+      G.phase = 'won';
+      G.score += 100; G.round++;
+      if (G.score > save.best) save.best = G.score;
+      persist(); updateHud(); toast('+100');
+      const id = G.runId;
+      setTimeout(() => { if (G.runId === id && G.mode === 'endless') nextEndless(); }, 550);
+      return;
+    }
+    G.phase = 'won';
+    const st = starsFor();
+    save.stars[G.li] = Math.max(save.stars[G.li] || 0, st);
+    if (G.li + 2 > save.unlocked) save.unlocked = Math.min(LEVELS.length, G.li + 2);
+    persist();
+    $('winMsg').textContent = 'Cleared in ' + G.taps.length + (G.taps.length === 1 ? ' move' : ' moves') + (G.hints ? ' · hint used' : '');
+    const box = $('winStars'); box.innerHTML = STAR_SVG + STAR_SVG + STAR_SVG;
+    $('bNext').textContent = G.li < LEVELS.length - 1 ? 'NEXT LEVEL' : 'PLAY AGAIN';
+    $('ovWin').classList.add('show');
+    [...box.children].forEach((el, i) => { if (i < st) setTimeout(() => el.classList.add('on'), 250 + i * 220); });
+  }
+  function fail() {
+    G.phase = 'lost';
+    if (G.mode === 'endless') {
+      const isBest = G.score > 0 && G.score >= save.best;
+      $('overScore').textContent = G.score;
+      $('overMsg').textContent = (isBest ? 'New best! ' : 'Best: ' + save.best + ' · ') + (G.round === 1 ? '1 board cleared' : G.round + ' boards cleared');
+      $('ovOver').classList.add('show');
+      return;
+    }
+    $('ovFail').classList.add('show');
+  }
+  function hideOverlays() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
+
+  // ---------- Level select ----------
+  function openLevels() {
+    const grid = $('levelGrid'); grid.innerHTML = '';
+    LEVELS.forEach((L, i) => {
+      const b = document.createElement('button');
+      const locked = i + 1 > save.unlocked;
+      b.className = 'lvl' + (i === G.li && G.mode === 'levels' ? ' cur' : '') + (locked ? ' locked' : '');
+      const s = save.stars[i] || 0;
+      b.innerHTML = (locked ? '🔒' : (i + 1)) + '<small>' + (s ? '★'.repeat(s) : '') + '</small>';
+      b.disabled = locked;
+      b.onclick = () => loadLevel(i);
+      grid.appendChild(b);
+    });
+    $('bestLbl').textContent = 'BEST ' + (save.best || 0) + ' · 1 TAP PER BOARD';
+    hideOverlays(); $('ovLevels').classList.add('show');
+  }
+
+  $('bRestart').onclick = () => loadLevel(G.li);
+  $('bHint').onclick = showHint;
+  $('bLevels').onclick = openLevels;
+  $('bNext').onclick = () => loadLevel(G.li < LEVELS.length - 1 ? G.li + 1 : 0);
+  $('bWinReplay').onclick = () => loadLevel(G.li);
+  $('bFailRestart').onclick = () => loadLevel(G.li);
+  $('bFailLevels').onclick = openLevels;
+  $('bCloseLevels').onclick = () => {
+    $('ovLevels').classList.remove('show');
+    if (G.phase === 'lost') G.mode === 'endless' ? $('ovOver').classList.add('show') : $('ovFail').classList.add('show');
+    else if (G.phase === 'won' && G.mode === 'levels') $('ovWin').classList.add('show');
+  };
+  $('bEndless').onclick = startEndless;
+  $('bOverAgain').onclick = startEndless;
+  $('bOverMenu').onclick = openLevels;
+
+  // ---------- Rendering ----------
+  function resize() {
+    const wrap = $('boardWrap');
+    const aw = wrap.clientWidth, ah = wrap.clientHeight - 24;
+    const bw = G.board.w, bh = G.board.h;
+    const s = Math.max(0.1, Math.min(aw / bw, ah / bh));
+    const cw = Math.floor(bw * s), ch = Math.floor(bh * s);
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+    scale = cw / bw;
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  // Offline support when served over http(s), e.g. GitHub Pages
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  function currentColor(v) {
+    if (v.t0 < 0) return v.to;
+    const t = Math.min(1, (now - v.t0) / 0.18);
+    return v.from.map((a, i) => a + (v.to[i] - a) * ease(t));
+  }
+  const rgb = (c, a) => 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + (a == null ? 1 : a) + ')';
+
+  function render(alpha) {
+    const b = G.board;
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, b.w, b.h);
+    // grid
+    ctx.strokeStyle = '#eeeeee'; ctx.lineWidth = 1.5 / scale;
+    ctx.beginPath();
+    for (let c = 1; c < b.cols; c++) { ctx.moveTo(c * 100, 0); ctx.lineTo(c * 100, b.h); }
+    for (let r = 1; r < b.rows; r++) { ctx.moveTo(0, r * 100); ctx.lineTo(b.w, r * 100); }
+    ctx.stroke();
+    ctx.fillStyle = '#e2e2e2';
+    for (let c = 0; c < b.cols; c++) for (let r = 0; r < b.rows; r++) { ctx.beginPath(); ctx.arc(c * 100 + 50, r * 100 + 50, 2.2, 0, 6.2832); ctx.fill(); }
+
+    // hint ring
+    if (G.hintId >= 0 && b.circles[G.hintId].alive && G.phase === 'play') {
+      const c = b.circles[G.hintId];
+      const k = (now - G.hintT) % 1;
+      ctx.strokeStyle = 'rgba(20,20,20,' + (0.8 - k * 0.7) + ')'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(c.x, c.y, Engine.RADIUS + 8 + k * 14, 0, 6.2832); ctx.stroke();
+      ctx.setLineDash([8, 8]); ctx.strokeStyle = '#141414'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(c.x, c.y, Engine.RADIUS + 8, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // activation rings
+    rings = rings.filter(r => now - r.t < 0.4);
+    for (const r of rings) {
+      const t = (now - r.t) / 0.4;
+      ctx.strokeStyle = 'rgba(20,20,20,' + (0.18 * (1 - t)) + ')'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(r.x, r.y, Engine.RADIUS + t * 26, 0, 6.2832); ctx.stroke();
+    }
+
+    // circles
+    for (let i = 0; i < b.circles.length; i++) {
+      const c = b.circles[i], v = vis[i];
+      let s = 1, a = 1;
+      if (now < v.born + 0.3) { const t = Math.max(0, (now - v.born) / 0.3); s = ease(t); }
+      if (v.pulse >= 0) { const t = (now - v.pulse) / 0.22; if (t < 1) s *= 1 + 0.16 * Math.sin(t * Math.PI); }
+      if (!c.alive) {
+        if (v.die < 0) continue;
+        const t = (now - v.die) / 0.35; if (t >= 1) continue;
+        s *= 1 + 0.15 * Math.sin(Math.min(t * 2, 1) * Math.PI) - ease(t); a = 1 - t;
+        if (s <= 0.01) continue;
+      }
+      ctx.fillStyle = rgb(currentColor(v), a);
+      ctx.beginPath(); ctx.arc(c.x, c.y, Engine.RADIUS * s, 0, 6.2832); ctx.fill();
+    }
+
+    // projectiles (interpolated between fixed simulation ticks)
+    ctx.fillStyle = '#141414';
+    const off = Engine.SPEED * alpha;
+    for (const p of b.projectiles) {
+      ctx.beginPath(); ctx.arc(p.x + p.dx * off, p.y + p.dy * off, 7, 0, 6.2832); ctx.fill();
+    }
+
+    // impacts
+    impacts = impacts.filter(m => now - m.t < 0.3);
+    for (const m of impacts) {
+      const t = (now - m.t) / 0.3;
+      ctx.strokeStyle = 'rgba(20,20,20,' + (0.7 * (1 - t)) + ')'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(m.x, m.y, 6 + t * 16, 0, 6.2832); ctx.stroke();
+    }
+
+    // level complete burst
+    if (G.phase === 'won' || (G.endTimer > 0 && G.pendingWin)) {
+      const t = Math.min(1, (now - G.winT) / 0.9);
+      if (t < 1) {
+        ctx.strokeStyle = 'rgba(34,204,119,' + (0.5 * (1 - t)) + ')'; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.arc(b.w / 2, b.h / 2, ease(t) * b.h * 0.7, 0, 6.2832); ctx.stroke();
+      }
+    }
+  }
+
+  // ---------- Main loop ----------
+  let last = performance.now();
+  function frame(ts) {
+    let dt = Math.min(0.1, (ts - last) / 1000); last = ts; now += dt;
+    const b = G.board;
+    if (Engine.isBusy(b)) {
+      G.acc += dt * (save.speed / DEFAULT_SPEED); // playback speed only; simulation stays deterministic
+      while (G.acc >= TICK && Engine.isBusy(b)) { Engine.step(b); G.acc -= TICK; }
+    }
+    const busy = Engine.isBusy(b);
+    if (G.wasBusy && !busy && G.phase === 'play') {
+      G.wasBusy = false; G.acc = 0;
+      if (Engine.aliveCount(b) === 0) { G.phase = 'ending'; G.pendingWin = true; G.winT = now; G.endTimer = 0.75; }
+      else if (G.moves <= 0) { G.phase = 'ending'; G.pendingWin = false; G.endTimer = 0.6; }
+    }
+    if (G.phase === 'ending') {
+      G.endTimer -= dt;
+      if (G.endTimer <= 0) { G.endTimer = 0; G.pendingWin ? win() : fail(); }
+    }
+    render(busy ? Math.min(1, G.acc / TICK) : 0);
+    drawPreview(dt);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Speed editor ----------
+  const PRESETS = [['SLOW', 3], ['NORMAL', DEFAULT_SPEED], ['FAST', 12], ['TURBO', 20]];
+  const edRange = $('edRange'), edCanvas = $('edPreview'), edCtx = edCanvas.getContext('2d');
+  let edOpen = false, edX = 0;
+  PRESETS.forEach(([name, v]) => {
+    const b = document.createElement('button'); b.textContent = name; b.dataset.v = v;
+    b.onclick = () => setSpeed(v); $('edPresets').appendChild(b);
+  });
+  function setSpeed(v) {
+    v = Math.round(Math.max(1, Math.min(30, +v)) * 2) / 2;
+    save.speed = v; persist();
+    edRange.value = v;
+    $('edVal').textContent = (v % 1 ? v.toFixed(1) : v);
+    $('edMult').textContent = (v / DEFAULT_SPEED).toFixed(2) + '× normal';
+    [...$('edPresets').children].forEach(b => b.classList.toggle('on', +b.dataset.v === v));
+  }
+  edRange.addEventListener('input', () => setSpeed(edRange.value));
+  $('edMinus').onclick = () => setSpeed(save.speed - 0.5);
+  $('edPlus').onclick = () => setSpeed(save.speed + 0.5);
+  $('edReset').onclick = () => setSpeed(DEFAULT_SPEED);
+  $('edDone').onclick = () => { edOpen = false; $('ovSpeed').classList.remove('show'); };
+  $('bSpeed').onclick = () => {
+    if (G.phase !== 'play' && G.phase !== 'ending') return;
+    edOpen = true; setSpeed(save.speed); $('ovSpeed').classList.add('show');
+  };
+  function drawPreview(dt) {
+    if (!edOpen) return;
+    const w = edCanvas.clientWidth, h = edCanvas.clientHeight, r = window.devicePixelRatio || 1;
+    if (edCanvas.width !== Math.round(w * r)) { edCanvas.width = Math.round(w * r); edCanvas.height = Math.round(h * r); }
+    edCtx.setTransform(r, 0, 0, r, 0, 0); edCtx.clearRect(0, 0, w, h);
+    const cell = h * 0.9, cy = h / 2;          // preview drawn at roughly one-cell-per-row-height scale
+    edCtx.strokeStyle = '#eee'; edCtx.lineWidth = 1;
+    for (let x = cell / 2; x < w; x += cell) { edCtx.beginPath(); edCtx.moveTo(x, 4); edCtx.lineTo(x, h - 4); edCtx.stroke(); }
+    edCtx.fillStyle = '#FF3D6E'; edCtx.beginPath(); edCtx.arc(18, cy, 13, 0, 6.2832); edCtx.fill();
+    edCtx.fillStyle = '#22CC77'; edCtx.beginPath(); edCtx.arc(w - 18, cy, 13, 0, 6.2832); edCtx.fill();
+    const span = w - 62;
+    edX = (edX + dt * save.speed * cell) % span;
+    edCtx.fillStyle = '#141414'; edCtx.beginPath(); edCtx.arc(31 + edX, cy, 4.5, 0, 6.2832); edCtx.fill();
+  }
+
+  // Read-only debug/testing hook
+  window.DotReaction = { busy: () => Engine.isBusy(G.board), phase: () => G.phase, level: () => G.li, mode: () => G.mode, score: () => G.score, current: () => G.cur };
+  // Resume the level the player was on (URL hash, then saved progress), never jump ahead.
+  let start = save.current;
+  const hm = /level=(\d+)/.exec(location.hash);
+  if (hm) start = +hm[1] - 1;
+  if (!(start >= 0 && start < LEVELS.length && start < save.unlocked)) start = Math.min(save.unlocked, LEVELS.length) - 1;
+  if (/endless/.test(location.hash)) startEndless();   // a reload in Endless starts a fresh run from zero
+  else { loadLevel(start); if (!hm) openLevels(); }      // first open: show the menu
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
